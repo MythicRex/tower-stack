@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  >
+  <meta name="theme-color" content="#111111">
+  <title>Stack Game</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+
+<body>
+  <div id="instructions">
+    <div class="content">
+      <h1>Stack Game</h1>
+      <p>Stack the blocks on top of each other.</p>
+      <p>Tap, click, or press <strong>Space</strong> when the moving block is above the stack.</p>
+      <p class="start-hint">Tap anywhere to start</p>
+      <p class="desktop-hint">On desktop you can also press Space.</p>
+    </div>
+  </div>
+
+  <div id="results">
+    <div class="content">
+      <h1>Game Over</h1>
+      <p>You missed the block.</p>
+      <p class="restart-hint">Tap anywhere to restart</p>
+      <p class="desktop-hint">Press R or click to restart.</p>
+    </div>
+  </div>
+
+  <div id="score">0</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r124/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+  <script src="./script.js"></script>
+</body>
+</html>

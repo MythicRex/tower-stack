@@ -1,0 +1,152 @@
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@900&display=swap");
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #111;
+  color: white;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+
+  /* Important for phones: taps should control the game, not scroll/zoom. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  cursor: pointer;
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
+}
+
+#score {
+  position: fixed;
+  z-index: 20;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  color: white;
+  font-size: clamp(2rem, 7vw, 3.5rem);
+  line-height: 1;
+  font-weight: 900;
+  text-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+#instructions,
+#results {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  width: 100%;
+  width: 100dvw;
+  height: 100%;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding:
+    max(20px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+  background: rgba(10, 10, 10, 0.72);
+}
+
+#instructions {
+  display: flex;
+}
+
+#results {
+  display: none;
+}
+
+#instructions .content,
+#results .content {
+  width: min(92vw, 460px);
+  padding: clamp(24px, 6vw, 42px);
+  border-radius: 22px;
+  background: rgba(25, 25, 25, 0.88);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+h1 {
+  margin: 0 0 18px;
+  font-family: "Montserrat", sans-serif;
+  font-size: clamp(2rem, 10vw, 3rem);
+}
+
+p {
+  margin: 12px 0;
+  font-size: clamp(1rem, 4.5vw, 1.15rem);
+  line-height: 1.5;
+}
+
+.start-hint,
+.restart-hint {
+  margin-top: 24px;
+  font-weight: 800;
+  font-size: clamp(1.1rem, 5vw, 1.35rem);
+}
+
+.desktop-hint {
+  opacity: 0.65;
+  font-size: 0.9rem;
+}
+
+/* Phones */
+@media (max-width: 600px) {
+  #score {
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+  }
+
+  #instructions .content,
+  #results .content {
+    width: 92vw;
+    padding: 25px 20px;
+  }
+
+  .desktop-hint {
+    display: none;
+  }
+}
+
+/* Very short screens / landscape phones */
+@media (max-height: 500px) {
+  #instructions .content,
+  #results .content {
+    padding: 15px 20px;
+  }
+
+  h1 {
+    margin-bottom: 8px;
+    font-size: 2rem;
+  }
+
+  p {
+    margin: 6px 0;
+  }
+
+  .start-hint,
+  .restart-hint {
+    margin-top: 12px;
+  }
+}
