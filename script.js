@@ -191,7 +191,15 @@ function cutBox(topLayer, overlap, size, delta) {
 }
 
 window.addEventListener("mousedown", eventHandler);
-window.addEventListener("touchstart", eventHandler);
+
+window.addEventListener(
+  "touchstart",
+  (event) => {
+    event.preventDefault();
+    eventHandler();
+  },
+  { passive: false }
+);
 window.addEventListener("keydown", function (event) {
   if (event.key == " ") {
     event.preventDefault();
