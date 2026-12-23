@@ -10,15 +10,94 @@ const originalBoxSize = 3;
 let autopilot;
 let gameEnded;
 let robotPrecision;
+let perfectStreak = 0;
+let streakMilestone = 0;
+let streakSizeBonus = 0;
+const PERFECT_TOLERANCE = 0.13;
+const STREAK_MILESTONE = 3;
+const SIZE_BONUS_PER_MILESTONE = 0.12;
 
 const scoreElement = document.getElementById("score");
 const instructionsElement = document.getElementById("instructions");
 const resultsElement = document.getElementById("results");
+const streakElement = document.getElementById("streak");
+const streakNextElement = document.getElementById("streak-next");
+const streakToastElement = document.getElementById("streak-toast");
+const finalScoreElement = document.getElementById("final-score");
+const startButton = document.getElementById("start-button");
+const restartButton = document.getElementById("restart-button");
 
 init();
 
 function setRobotPrecision() {
   robotPrecision = Math.random() * 1 - 0.5;
+}
+
+function resetStreak() {
+  perfectStreak = 0;
+  streakMilestone = 0;
+  streakSizeBonus = 0;
+  updateStreakUI();
+}
+
+function updateStreakUI() {
+  if (streakElement) streakElement.innerText = String(perfectStreak);
+  if (streakNextElement) {
+    const remaining = STREAK_MILESTONE - (perfectStreak % STREAK_MILESTONE || 0);
+    streakNextElement.innerText = `/ ${remaining === STREAK_MILESTONE && perfectStreak > 0 ? STREAK_MILESTONE : remaining}`;
+  }
+}
+
+function celebrateStreak() {
+  if (streakToastElement) {
+    streakToastElement.textContent = `✦ ${streakMilestone * STREAK_MILESTONE} PERFECT`;
+    streakToastElement.classList.remove("show");
+    void streakToastElement.offsetWidth;
+    streakToastElement.classList.add("show");
+  }
+
+  // Quiet milestone feedback: decorative only, never captures input or covers the play area.
+  const card = document.getElementById("streak-card");
+  if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  card.classList.remove("streak-celebrate");
+  void card.offsetWidth;
+  card.classList.add("streak-celebrate");
+  card.addEventListener("animationend", () => card.classList.remove("streak-celebrate"), { once: true });
+  const rect = card.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  for (let i = 0; i < 6; i += 1) {
+    const particle = document.createElement("span");
+    const angle = (Math.PI * 2 * i) / 6;
+    const distance = 22 + (i % 3) * 7;
+    particle.className = "sparkle";
+    particle.style.left = `${centerX}px`;
+    particle.style.top = `${centerY}px`;
+    particle.style.setProperty("--dx", `${Math.cos(angle) * distance}px`);
+    particle.style.setProperty("--dy", `${Math.sin(angle) * distance}px`);
+    document.body.appendChild(particle);
+    particle.addEventListener("animationend", () => particle.remove(), { once: true });
+  }
+}
+
+function registerPlacement(isPerfect) {
+  if (!isPerfect) {
+    perfectStreak = 0;
+    streakMilestone = 0;
+    streakSizeBonus = 0;
+    updateStreakUI();
+    return 0;
+  }
+
+  perfectStreak += 1;
+  const newMilestone = Math.floor(perfectStreak / STREAK_MILESTONE);
+  if (newMilestone > streakMilestone) {
+    streakMilestone = newMilestone;
+    streakSizeBonus = Math.min(0.48, streakMilestone * SIZE_BONUS_PER_MILESTONE);
+    celebrateStreak();
+  }
+  updateStreakUI();
+  return streakSizeBonus;
 }
 
 function getViewportSize() {
@@ -61,6 +140,7 @@ function init() {
   stack = [];
   overhangs = [];
   setRobotPrecision();
+  resetStreak();
 
   world = new CANNON.World();
   world.gravity.set(0, -10, 0);
@@ -116,10 +196,12 @@ function startGame() {
   stack = [];
   overhangs = [];
   setRobotPrecision();
+  resetStreak();
 
   if (instructionsElement) instructionsElement.style.display = "none";
   if (resultsElement) resultsElement.style.display = "none";
   if (scoreElement) scoreElement.innerText = "0";
+  if (finalScoreElement) finalScoreElement.innerText = "0";
 
   while (world.bodies.length > 0) {
     world.remove(world.bodies[0]);
@@ -231,12 +313,22 @@ function handlePointerDown(event) {
   // Ignore secondary mouse buttons.
   if (event.pointerType === "mouse" && event.button !== 0) return;
 
+  if (event.target.closest && event.target.closest("button")) return;
   event.preventDefault();
   eventHandler();
 }
 
 // Pointer events work on mobile, desktop and tablets.
 window.addEventListener("pointerdown", handlePointerDown, { passive: false });
+
+if (startButton) startButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  startGame();
+});
+if (restartButton) restartButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  startGame();
+});
 
 window.addEventListener("keydown", function (event) {
   if (event.key === " ") {
@@ -256,57 +348,42 @@ function splitBlockAndAddNextOneIfOverlaps() {
 
   const topLayer = stack[stack.length - 1];
   const previousLayer = stack[stack.length - 2];
-
   const direction = topLayer.direction;
   const size = direction === "x" ? topLayer.width : topLayer.depth;
+  let delta = topLayer.threejs.position[direction] - previousLayer.threejs.position[direction];
+  const isPerfect = Math.abs(delta) <= PERFECT_TOLERANCE;
+  const bonus = registerPlacement(isPerfect);
 
-  const delta =
-    topLayer.threejs.position[direction] -
-    previousLayer.threejs.position[direction];
-
-  const overhangSize = Math.abs(delta);
-  const overlap = size - overhangSize;
-
-  if (overlap > 0) {
+  // A near-centre placement snaps cleanly into place. Every third perfect
+  // placement gives the next block a small size recovery, capped at its base size.
+  if (isPerfect) {
+    topLayer.threejs.position[direction] = previousLayer.threejs.position[direction];
+    topLayer.cannonjs.position[direction] = previousLayer.cannonjs.position[direction];
+    delta = 0;
+  } else {
+    const overlap = size - Math.abs(delta);
+    if (overlap <= 0) {
+      missedTheSpot();
+      return;
+    }
     cutBox(topLayer, overlap, size, delta);
 
-    const overhangShift =
-      (overlap / 2 + overhangSize / 2) * Math.sign(delta);
-
-    const overhangX =
-      direction === "x"
-        ? topLayer.threejs.position.x + overhangShift
-        : topLayer.threejs.position.x;
-
-    const overhangZ =
-      direction === "z"
-        ? topLayer.threejs.position.z + overhangShift
-        : topLayer.threejs.position.z;
-
-    const overhangWidth =
-      direction === "x" ? overhangSize : topLayer.width;
-
-    const overhangDepth =
-      direction === "z" ? overhangSize : topLayer.depth;
-
+    const overhangShift = (overlap / 2 + Math.abs(delta) / 2) * Math.sign(delta);
+    const overhangX = direction === "x" ? topLayer.threejs.position.x + overhangShift : topLayer.threejs.position.x;
+    const overhangZ = direction === "z" ? topLayer.threejs.position.z + overhangShift : topLayer.threejs.position.z;
+    const overhangWidth = direction === "x" ? Math.abs(delta) : topLayer.width;
+    const overhangDepth = direction === "z" ? Math.abs(delta) : topLayer.depth;
     addOverhang(overhangX, overhangZ, overhangWidth, overhangDepth);
-
-    const nextX =
-      direction === "x" ? topLayer.threejs.position.x : -10;
-
-    const nextZ =
-      direction === "z" ? topLayer.threejs.position.z : -10;
-
-    const newWidth = topLayer.width;
-    const newDepth = topLayer.depth;
-    const nextDirection = direction === "x" ? "z" : "x";
-
-    if (scoreElement) scoreElement.innerText = String(stack.length - 1);
-
-    addLayer(nextX, nextZ, newWidth, newDepth, nextDirection);
-  } else {
-    missedTheSpot();
   }
+
+  const nextX = direction === "x" ? topLayer.threejs.position.x : -10;
+  const nextZ = direction === "z" ? topLayer.threejs.position.z : -10;
+  const nextDirection = direction === "x" ? "z" : "x";
+  const nextWidth = Math.min(originalBoxSize, topLayer.width + (isPerfect ? bonus : 0));
+  const nextDepth = Math.min(originalBoxSize, topLayer.depth + (isPerfect ? bonus : 0));
+
+  if (scoreElement) scoreElement.innerText = String(stack.length - 1);
+  addLayer(nextX, nextZ, nextWidth, nextDepth, nextDirection);
 }
 
 function missedTheSpot() {
@@ -328,6 +405,7 @@ function missedTheSpot() {
   if (topLayer.threejs.material) topLayer.threejs.material.dispose();
 
   gameEnded = true;
+  if (finalScoreElement) finalScoreElement.innerText = String(Math.max(0, stack.length - 2));
 
   if (resultsElement && !autopilot) {
     resultsElement.style.display = "flex";
