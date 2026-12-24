@@ -6,14 +6,19 @@
   <meta name="theme-color" content="#090d18">
   <meta name="description" content="A calm, precision-based 3D tower stacking game.">
   <title>Stack — Find your rhythm</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090d18'/%3E%3Crect x='7' y='18' width='5' height='7' rx='1.5' fill='%23a9f5db' opacity='.55'/%3E%3Crect x='14' y='13' width='5' height='12' rx='1.5' fill='%23a9f5db' opacity='.78'/%3E%3Crect x='21' y='7' width='5' height='18' rx='1.5' fill='%23a9f5db'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <div class="ambient ambient-one" aria-hidden="true"></div>
-  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <!-- Milestone celebration, rendered behind the canvas/tower (z-index 0). -->
+  <div class="streak-burst" id="streak-burst" aria-hidden="true">
+    <span class="burst-core"></span>
+    <span class="burst-ring ring-one"></span>
+    <span class="burst-ring ring-two"></span>
+  </div>
 
   <header class="hud" aria-label="Game statistics">
     <div class="brand glass-panel">
@@ -26,8 +31,8 @@
         <strong id="score">0</strong>
       </div>
       <div class="stat-card glass-panel streak-card" id="streak-card">
-        <span class="stat-label">PERFECT STREAK</span>
-        <div class="streak-value"><span class="streak-flame" aria-hidden="true">✦</span><strong id="streak">0</strong><span class="streak-next" id="streak-next">/ 3</span></div>
+        <div class="streak-label-row"><span class="stat-label">PERFECT STREAK</span><span class="streak-size-tag" id="streak-size-tag" hidden>SIZE UP</span></div>
+        <div class="streak-value"><span class="streak-flame" aria-hidden="true">✦</span><strong id="streak">0</strong><span class="streak-pips" id="streak-pips" aria-hidden="true"><i></i><i></i><i></i></span></div>
       </div>
     </div>
   </header>
@@ -42,6 +47,7 @@
       <div class="hero-icon" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       <h1>Find your<br><em>rhythm.</em></h1>
       <p>Place each moving block with precision and build your tower one layer at a time.</p>
+      <div class="streak-hint"><span class="streak-flame" aria-hidden="true">✦</span><span>Land <b>3 perfect</b> in a row and your next block grows back</span><span class="hint-pips" aria-hidden="true"><i class="filled"></i><i class="filled"></i><i class="filled"></i></span></div>
       <div class="how-to"><span class="keycap">SPACE</span><span>or tap anywhere to place a block</span></div>
       <button class="primary-button" id="start-button" type="button">Start stacking <span aria-hidden="true">↗</span></button>
       <span class="dialog-footnote">Easy does it. Find your flow.</span>
@@ -52,6 +58,7 @@
     <div class="dialog glass-panel result-dialog">
       <div class="eyebrow"><span class="eyebrow-line"></span> THAT WAS A GOOD RUN</div>
       <div class="result-score"><span>YOUR SCORE</span><strong id="final-score">0</strong></div>
+      <div class="result-streak" id="result-streak" hidden><span aria-hidden="true">✦</span><span>Best streak</span><strong id="best-streak">0</strong></div>
       <h2>One more<br><em>round?</em></h2>
       <p>Every layer is another chance to find your rhythm.</p>
       <button class="primary-button" id="restart-button" type="button">Play again <span aria-hidden="true">↗</span></button>

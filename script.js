@@ -13,16 +13,28 @@ let robotPrecision;
 let perfectStreak = 0;
 let streakMilestone = 0;
 let streakSizeBonus = 0;
-const PERFECT_TOLERANCE = 0.22;
+let bestStreak = 0;
 const STREAK_MILESTONE = 3;
 const SIZE_BONUS_PER_MILESTONE = 0.12;
+
+// Perfect window scales a little with block size: generous on big early
+// blocks (so a 3-in-a-row streak is genuinely reachable), with a floor
+// late-game so small blocks stay fair. Placement still snaps to centre.
+function getPerfectTolerance(size) {
+  return Math.min(0.30, Math.max(0.20, size * 0.10));
+}
 
 const scoreElement = document.getElementById("score");
 const instructionsElement = document.getElementById("instructions");
 const resultsElement = document.getElementById("results");
 const streakElement = document.getElementById("streak");
-const streakNextElement = document.getElementById("streak-next");
+const streakPipsElement = document.getElementById("streak-pips");
+const streakSizeTagElement = document.getElementById("streak-size-tag");
 const streakToastElement = document.getElementById("streak-toast");
+const streakBurstElement = document.getElementById("streak-burst");
+const gameTipElement = document.getElementById("game-tip");
+const resultStreakElement = document.getElementById("result-streak");
+const bestStreakElement = document.getElementById("best-streak");
 const finalScoreElement = document.getElementById("final-score");
 const startButton = document.getElementById("start-button");
 const restartButton = document.getElementById("restart-button");
@@ -44,40 +56,69 @@ function resetStreak() {
 
 function updateStreakUI() {
   if (streakElement) streakElement.innerText = String(perfectStreak);
-  if (streakNextElement) {
-    const remaining = STREAK_MILESTONE - (perfectStreak % STREAK_MILESTONE || 0);
-    streakNextElement.innerText = `/ ${remaining === STREAK_MILESTONE && perfectStreak > 0 ? STREAK_MILESTONE : remaining}`;
+
+  // Instant pip/tag update — no transition — so a broken streak resets
+  // silently with zero animation (by design).
+  const progress = perfectStreak === 0 ? 0 : (perfectStreak % STREAK_MILESTONE || STREAK_MILESTONE);
+  if (streakPipsElement) {
+    Array.from(streakPipsElement.children).forEach((pip, index) => {
+      pip.classList.toggle("filled", index < progress);
+    });
+  }
+  if (streakSizeTagElement) {
+    if (streakSizeBonus > 0) {
+      streakSizeTagElement.hidden = false;
+      streakSizeTagElement.innerText = `SIZE +${Math.round((streakSizeBonus / originalBoxSize) * 100)}%`;
+    } else {
+      streakSizeTagElement.hidden = true;
+    }
   }
 }
 
 function celebrateStreak() {
   if (streakToastElement) {
-    streakToastElement.textContent = `✦ ${streakMilestone * STREAK_MILESTONE} PERFECT`;
+    streakToastElement.textContent = `✦ ${streakMilestone * STREAK_MILESTONE} PERFECT · SIZE UP`;
     streakToastElement.classList.remove("show");
     void streakToastElement.offsetWidth;
     streakToastElement.classList.add("show");
   }
 
-  // Always show a clear milestone highlight. Reduced-motion devices get a
-  // static highlight; other devices get a short glow + a few tiny sparkles.
+  // HUD card glow (subtle) ...
   const card = document.getElementById("streak-card");
-  if (!card) return;
-  card.classList.remove("streak-celebrate");
-  void card.offsetWidth; // restart the effect even on consecutive milestones
-  card.classList.add("streak-celebrate");
-  card.addEventListener("animationend", () => card.classList.remove("streak-celebrate"), { once: true });
+  if (card) {
+    card.classList.remove("streak-celebrate");
+    void card.offsetWidth; // restart the effect even on consecutive milestones
+    card.classList.add("streak-celebrate");
+    card.addEventListener("animationend", () => card.classList.remove("streak-celebrate"), { once: true });
+  }
+
+  // ... plus the main celebration: a halo + expanding rings in the middle
+  // of the screen, BEHIND the tower (the burst layer is z-index 0, the
+  // canvas is z-index 1, so blocks occlude its centre). It is fully
+  // non-interactive (pointer-events: none) and lasts ~1s. Reduced-motion
+  // devices skip the sparkle particles below and CSS hides the burst.
+  if (streakBurstElement) {
+    streakBurstElement.classList.remove("show");
+    void streakBurstElement.offsetWidth; // restart on consecutive milestones
+    streakBurstElement.classList.add("show");
+    clearTimeout(streakBurstElement._burstTimer);
+    streakBurstElement._burstTimer = setTimeout(() => streakBurstElement.classList.remove("show"), 1150);
+  }
 
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const rect = card.getBoundingClientRect();
-  const centerX = rect.left + rect.width / 2;
-  const centerY = rect.top + rect.height / 2;
-  for (let i = 0; i < 6; i += 1) {
+  // Tiny diamond sparkles radiating from screen centre, behind the tower.
+  const centerX = window.innerWidth / 2;
+  const centerY = Math.round(window.innerHeight * 0.46);
+  for (let i = 0; i < 14; i += 1) {
     const particle = document.createElement("span");
-    const angle = (Math.PI * 2 * i) / 6;
-    const distance = 24 + (i % 3) * 8;
-    particle.className = "sparkle";
-    particle.style.left = `${centerX}px`;
-    particle.style.top = `${centerY}px`;
+    const angle = (Math.PI * 2 * i) / 14 + (i % 2) * 0.22;
+    const distance = 56 + (i % 4) * 24;
+    const particleSize = 4 + (i % 3) * 2;
+    particle.className = "burst-sparkle";
+    particle.style.width = `${particleSize}px`;
+    particle.style.height = `${particleSize}px`;
+    particle.style.left = `${centerX - particleSize / 2}px`;
+    particle.style.top = `${centerY - particleSize / 2}px`;
     particle.style.setProperty("--dx", `${Math.cos(angle) * distance}px`);
     particle.style.setProperty("--dy", `${Math.sin(angle) * distance}px`);
     document.body.appendChild(particle);
@@ -87,6 +128,8 @@ function celebrateStreak() {
 
 function registerPlacement(isPerfect) {
   if (!isPerfect) {
+    // Streak ended: reset silently — no burst, toast, sparkle, shake or flash.
+    // updateStreakUI only swaps numbers/pips instantly.
     perfectStreak = 0;
     streakMilestone = 0;
     streakSizeBonus = 0;
@@ -97,9 +140,12 @@ function registerPlacement(isPerfect) {
   }
 
   perfectStreak += 1;
+  if (perfectStreak > bestStreak) bestStreak = perfectStreak;
   const newMilestone = Math.floor(perfectStreak / STREAK_MILESTONE);
   if (newMilestone > streakMilestone) {
     streakMilestone = newMilestone;
+    // Bigger streak = bigger regrowth per perfect placement:
+    // streak 3 -> +0.12, 6 -> +0.24, 9 -> +0.36, 12+ -> +0.48 (capped).
     streakSizeBonus = Math.min(0.48, streakMilestone * SIZE_BONUS_PER_MILESTONE);
     celebrateStreak();
   }
@@ -186,10 +232,13 @@ function init() {
 
   const isMobile = window.matchMedia("(max-width: 768px), (pointer: coarse)").matches;
   renderer = new THREE.WebGLRenderer({
+    // Transparent canvas lets the CSS aurora gradient show through.
     // Mobile GPUs spend less time on anti-aliasing and render fewer pixels.
+    alpha: true,
     antialias: !isMobile,
     powerPreference: isMobile ? "low-power" : "high-performance"
   });
+  renderer.setClearColor(0x000000, 0);
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.35 : 2));
   renderer.setSize(viewportWidth, viewportHeight, false);
@@ -206,10 +255,13 @@ function startGame() {
   stack = [];
   overhangs = [];
   setRobotPrecision();
+  bestStreak = 0;
   resetStreak();
 
   if (instructionsElement) instructionsElement.style.display = "none";
   if (resultsElement) resultsElement.style.display = "none";
+  if (gameTipElement) gameTipElement.classList.remove("tip-hidden");
+  if (resultStreakElement) resultStreakElement.hidden = true;
   if (scoreElement) scoreElement.innerText = "0";
   if (finalScoreElement) finalScoreElement.innerText = "0";
 
@@ -251,7 +303,8 @@ function addOverhang(x, z, width, depth) {
 
 function generateBox(x, y, z, width, depth, falls) {
   const geometry = new THREE.BoxGeometry(width, boxHeight, depth);
-  const color = new THREE.Color(`hsl(${30 + stack.length * 4}, 100%, 50%)`);
+  // Teal -> blue -> violet -> magenta drift as the tower grows.
+  const color = new THREE.Color(`hsl(${168 + ((stack.length * 3) % 150)}, 82%, 58%)`);
   const material = new THREE.MeshLambertMaterial({ color });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
@@ -361,7 +414,7 @@ function splitBlockAndAddNextOneIfOverlaps() {
   const direction = topLayer.direction;
   const size = direction === "x" ? topLayer.width : topLayer.depth;
   let delta = topLayer.threejs.position[direction] - previousLayer.threejs.position[direction];
-  const isPerfect = Math.abs(delta) <= PERFECT_TOLERANCE;
+  const isPerfect = Math.abs(delta) <= getPerfectTolerance(size);
   const bonus = registerPlacement(isPerfect);
 
   // A near-centre placement snaps cleanly into place. Every third perfect
@@ -389,10 +442,23 @@ function splitBlockAndAddNextOneIfOverlaps() {
   const nextX = direction === "x" ? topLayer.threejs.position.x : -10;
   const nextZ = direction === "z" ? topLayer.threejs.position.z : -10;
   const nextDirection = direction === "x" ? "z" : "x";
-  const nextWidth = Math.min(originalBoxSize, topLayer.width + (isPerfect ? bonus : 0));
-  const nextDepth = Math.min(originalBoxSize, topLayer.depth + (isPerfect ? bonus : 0));
+
+  // Streak reward: grow only the axis the next block moves (and will be
+  // cut) on, so it never sticks out sideways beyond the layer below.
+  // The amount grows with the streak (see registerPlacement), capped
+  // at the original block size.
+  let nextWidth = topLayer.width;
+  let nextDepth = topLayer.depth;
+  if (isPerfect && bonus > 0) {
+    if (nextDirection === "x") {
+      nextWidth = Math.min(originalBoxSize, nextWidth + bonus);
+    } else {
+      nextDepth = Math.min(originalBoxSize, nextDepth + bonus);
+    }
+  }
 
   if (scoreElement) scoreElement.innerText = String(stack.length - 1);
+  if (gameTipElement) gameTipElement.classList.add("tip-hidden");
   addLayer(nextX, nextZ, nextWidth, nextDepth, nextDirection);
 }
 
@@ -416,6 +482,8 @@ function missedTheSpot() {
 
   gameEnded = true;
   if (finalScoreElement) finalScoreElement.innerText = String(Math.max(0, stack.length - 2));
+  if (resultStreakElement) resultStreakElement.hidden = bestStreak <= 0;
+  if (bestStreakElement) bestStreakElement.innerText = String(bestStreak);
 
   if (resultsElement && !autopilot) {
     resultsElement.style.display = "flex";
