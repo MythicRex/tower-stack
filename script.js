@@ -498,8 +498,14 @@ function animation(time) {
     const topLayer = stack[stack.length - 1];
     const previousLayer = stack[stack.length - 2];
 
+    // Hold the block still behind the start dialog instead of letting it
+    // slide past and end the game before the player presses Start.
+    const instructionsVisible =
+      instructionsElement && instructionsElement.style.display !== "none";
+
     const boxShouldMove =
       !gameEnded &&
+      !instructionsVisible &&
       (!autopilot ||
         (autopilot &&
           topLayer.threejs.position[topLayer.direction] <
